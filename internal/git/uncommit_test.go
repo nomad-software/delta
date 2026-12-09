@@ -30,7 +30,7 @@ func TestUncommit(t *testing.T) {
 	for _, c := range s.Unstaged {
 		unstaged = append(unstaged, string(c.Code)+" "+c.Path)
 	}
-	if len(s.Staged) != 0 || strings.Join(unstaged, ", ") != "M file, ? added, ? other" {
+	if len(s.Staged) != 0 || strings.Join(unstaged, ", ") != "? added, M file, ? other" {
 		t.Errorf("staged %+v, unstaged %q", s.Staged, unstaged)
 	}
 

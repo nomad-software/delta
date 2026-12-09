@@ -256,7 +256,15 @@ func parseStatus(out string) (Status, error) {
 			s.Unstaged = append(s.Unstaged, sideOf(path, oldPath, y))
 		}
 	}
+	// Git lists untracked files after the rest; they are put among them by
+	// path, as a commit's files are, in the order git sorts paths.
+	byPath(s.Unstaged)
 	return s, nil
+}
+
+// byPath sorts changes by path, byte by byte, as git sorts the files of a diff.
+func byPath(changes []Change) {
+	slices.SortStableFunc(changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
 }
 
 // sideOf returns a line of the status as a change on one side of the index. The
@@ -474,8 +482,8 @@ func compared(c Commit) []string {
 }
 
 // CommitFiles returns the files a commit changed, as git lists them, which is
-// the order of its diff. For the uncommitted changes they are the files changed
-// since HEAD, staged or not, and then those untracked; a branch with no commits
+// the order of its diff, by path. For the uncommitted changes they are the files
+// changed since HEAD, staged or not, and those untracked, among them by path; a branch with no commits
 // has no HEAD to compare with, so has what is staged, and what is untracked.
 func (r *Repo) CommitFiles(c Commit) ([]Change, error) {
 	if c.Hash != Uncommitted {
@@ -506,6 +514,7 @@ func (r *Repo) CommitFiles(c Commit) ([]Change, error) {
 			changes = append(changes, c)
 		}
 	}
+	byPath(changes)
 	return changes, nil
 }
 

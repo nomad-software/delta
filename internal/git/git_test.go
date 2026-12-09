@@ -102,8 +102,8 @@ func TestParseStatus(t *testing.T) {
 		t.Errorf("staged %+v", s.Staged)
 	}
 	wantUnstaged := []Change{
-		{Path: "both spaces.txt", Code: 'M'}, {Path: "gone", Code: 'D'},
-		{Path: "fought over", Code: Conflict}, {Path: "new file", Code: Untracked},
+		{Path: "both spaces.txt", Code: 'M'}, {Path: "fought over", Code: Conflict},
+		{Path: "gone", Code: 'D'}, {Path: "new file", Code: Untracked},
 	}
 	if !slices.Equal(s.Unstaged, wantUnstaged) {
 		t.Errorf("unstaged %+v", s.Unstaged)
@@ -862,5 +862,37 @@ func TestDiscardUnstagedRefusesConflicts(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.Root, "new")); err != nil {
 		t.Error("a refusal deleted a file")
+	}
+}
+
+// Untracked files are listed among the changed ones by path, as a commit's new
+// files are, in the unstaged files and the uncommitted changes alike, not after
+// them as git lists them.
+func TestUntrackedFilesInPathOrder(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "z", "z\n")
+	git(t, r.Root, "add", "z")
+	git(t, r.Root, "commit", "-m", "z")
+	write(t, r.Root, "file", "changed\n")
+	write(t, r.Root, "z", "changed\n")
+	write(t, r.Root, "a-new", "new\n")
+	write(t, r.Root, "m-new", "new\n")
+	want := []string{"a-new", "file", "m-new", "z"}
+	paths := func(changes []Change) []string {
+		var p []string
+		for _, c := range changes {
+			p = append(p, c.Path)
+		}
+		return p
+	}
+	if got := paths(status(t, r).Unstaged); !slices.Equal(got, want) {
+		t.Errorf("unstaged %q", got)
+	}
+	changes, err := r.CommitFiles(UncommittedCommit("HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := paths(changes); !slices.Equal(got, want) {
+		t.Errorf("uncommitted %q", got)
 	}
 }
