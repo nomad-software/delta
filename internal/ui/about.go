@@ -31,8 +31,8 @@ func appVersion() string {
 }
 
 // newAboutTitle returns the name of the program with its version to the right
-// of it, smaller and half transparent, on one baseline, and the version's label.
-func newAboutTitle() (*qtwidgets.QHBoxLayout, *qtwidgets.QLabel) {
+// of it, smaller and half transparent, on one baseline.
+func newAboutTitle() *qtwidgets.QHBoxLayout {
 	name := qtwidgets.NewQLabelWithText("Delta", nil)
 	font := name.Font()
 	font.SetBold(true)
@@ -55,7 +55,7 @@ func newAboutTitle() (*qtwidgets.QHBoxLayout, *qtwidgets.QLabel) {
 	title.AddWidgetFull(name, 0, qtcore.AlignBottom)
 	title.AddWidgetFull(label, 0, qtcore.AlignBottom)
 	title.AddStretch()
-	return title, label
+	return title
 }
 
 // newAboutDialog returns the about box: the icon, what the program is, and the
@@ -69,7 +69,7 @@ func newAboutDialog(parent qtwidgets.QWidgetLike, icon *qtgui.QIcon) *qtwidgets.
 	picture.SetPixmap(icon.PixmapExtent(96))
 	picture.SetAlignment(qtcore.AlignTop)
 
-	title, _ := newAboutTitle()
+	title := newAboutTitle()
 
 	summary := linkLabel("<p>A graphical user interface for git.</p>" +
 		"<p>Copyright © 2026 Gary Willoughby. Released under the " +

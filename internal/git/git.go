@@ -78,7 +78,7 @@ type Repo struct {
 
 // Open finds the repository that holds dir.
 func Open(dir string) (*Repo, error) {
-	out, err := (&Repo{Root: dir}).run("rev-parse", "--show-toplevel")
+	out, err := (&Repo{Root: dir}).read("rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, err
 	}
@@ -509,8 +509,14 @@ func (r *Repo) CommitFiles(c Commit) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A file taken out of the index but still there is both deleted since
+	// HEAD and untracked: it is listed once, as deleted.
+	listed := map[string]bool{}
+	for _, c := range changes {
+		listed[c.Path] = true
+	}
 	for _, c := range s.Unstaged {
-		if c.Code == Untracked {
+		if c.Code == Untracked && !listed[c.Path] {
 			changes = append(changes, c)
 		}
 	}
@@ -596,11 +602,12 @@ func (r *Repo) Unstage(changes []Change) error {
 }
 
 // DiscardUnstaged undoes the changes that are not staged: a tracked file is put
-// back as the index has it, as last staged or else last committed, and an
-// untracked one is deleted. What is staged is kept. A file in conflict can't be
-// put back from the index, which holds no one version of it, and is refused.
+// back as the index has it, as last staged or else last committed, and a new
+// one, untracked or only intended to be added (git add -N), is deleted. What is
+// staged is kept. A file in conflict can't be put back from the index, which
+// holds no one version of it, and is refused.
 func (r *Repo) DiscardUnstaged(changes []Change) error {
-	var tracked []Change
+	var tracked, intended []Change
 	var untracked []string
 	for _, c := range changes {
 		switch c.Code {
@@ -608,10 +615,21 @@ func (r *Repo) DiscardUnstaged(changes []Change) error {
 			return fmt.Errorf("%s is in conflict: resolve it, or abort what conflicted", c.Path)
 		case Untracked:
 			untracked = append(untracked, c.Path)
+		case 'A':
+			// Only a file intended to be added is added on the unstaged
+			// side. Checking it out would empty it: it is taken out of the
+			// index, and deleted as an untracked one is.
+			intended = append(intended, Change{Path: c.Path})
+			untracked = append(untracked, c.Path)
 		default:
 			// Only the file's own path: a rename's old one is not changed in
 			// the work tree.
 			tracked = append(tracked, Change{Path: c.Path})
+		}
+	}
+	if len(intended) > 0 {
+		if _, err := r.runInput(pathList(intended), "rm", "--cached", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return err
 		}
 	}
 	if len(tracked) > 0 {
@@ -765,20 +783,22 @@ func (r *Repo) DeleteBranch(name string, force bool) (string, error) {
 	return out, err
 }
 
-// unmerged reports whether the local branch is there and merged into neither
-// HEAD nor its upstream, either of which lets git delete it without force. It
-// is asked of git, not read from its words, which are in the user's language.
+// unmerged reports whether the local branch is there and not merged into what
+// git checks before deleting it without force: its upstream, if that is there,
+// or else HEAD, as git does, so that a branch merged into HEAD but with commits
+// its upstream lacks is unmerged. It is asked of git, not read from its words,
+// which are in the user's language.
 func (r *Repo) unmerged(name string) bool {
 	branch := "refs/heads/" + name
 	if _, err := r.read("rev-parse", "-q", "--verify", branch); err != nil {
 		return false
 	}
-	for _, into := range []string{"HEAD", name + "@{upstream}"} {
-		if _, err := r.read("merge-base", "--is-ancestor", branch, into); err == nil {
-			return false
-		}
+	into := "HEAD"
+	if _, err := r.read("rev-parse", "-q", "--verify", name+"@{upstream}"); err == nil {
+		into = name + "@{upstream}"
 	}
-	return true
+	_, err := r.read("merge-base", "--is-ancestor", branch, into)
+	return err != nil
 }
 
 // Merge merges the branch into the current one.
@@ -912,7 +932,11 @@ func (r *Repo) ApplyStash(ref string, pop, index bool) (string, error) {
 	if index {
 		args = append(args, "--index")
 	}
-	out, err := r.runStash(append(args, ref)...)
+	// What went wrong is read from git's words, so they are asked for in
+	// English, whatever the user's language.
+	cmd := r.commandPaths(false, append([]string{"stash"}, append(args, ref)...)...)
+	cmd.Env = append(cmd.Env, "LC_ALL=C", "LANGUAGE=C")
+	out, err := r.runCommand(cmd, "")
 	switch {
 	case err == nil:
 	case strings.Contains(err.Error(), "CONFLICT ("):

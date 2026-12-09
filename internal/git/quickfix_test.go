@@ -128,3 +128,21 @@ func TestQuickFixRefused(t *testing.T) {
 		t.Errorf("amend: %+v", q)
 	}
 }
+
+// An amend is refused if the last commit is no longer the one planned for, as
+// the question named that one.
+func TestQuickFixAmendsOnlyWhatWasPlanned(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "file", "changed\n")
+	q := r.ReadTip().QuickFix(true)
+	git(t, r.Root, "commit", "-q", "--allow-empty", "-m", "meanwhile")
+	if _, err := r.RunQuickFix(q); err != ErrTipMoved {
+		t.Fatalf("error %v", err)
+	}
+	if got := headSubjects(t, r); strings.Join(got, " ") != "meanwhile first" {
+		t.Errorf("commits %q", got)
+	}
+	if s := status(t, r); len(s.Unstaged) != 1 {
+		t.Errorf("status %+v", s)
+	}
+}

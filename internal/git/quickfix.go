@@ -1,9 +1,15 @@
 package git
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
+
+// ErrTipMoved is the error of a quick fix whose last commit is no longer the
+// one it was planned for, as when something was committed meanwhile: nothing
+// is changed.
+var ErrTipMoved = errors.New("the last commit has changed since the quick fix was planned: rescan and try again")
 
 // QuickFix is what a quick fix would do, read with the status: fold the changes
 // not committed into the last commit, or, with none, fold the last commit into
@@ -50,6 +56,11 @@ func (t Tip) QuickFix(uncommitted bool) QuickFix {
 // the one planned for. Neither can conflict, as the files come out as they are.
 func (r *Repo) RunQuickFix(q QuickFix) (string, error) {
 	if q.Amend {
+		// The commit amended must be the one planned for, which the
+		// question named.
+		if head, err := r.read("rev-parse", "-q", "--verify", "HEAD"); err != nil || strings.TrimSpace(head) != q.Head {
+			return "", ErrTipMoved
+		}
 		if _, err := r.run("add", "--all"); err != nil {
 			return "", err
 		}

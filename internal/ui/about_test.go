@@ -26,7 +26,7 @@ func TestAppVersion(t *testing.T) {
 // transparent, on the same line.
 func TestAboutTitle(t *testing.T) {
 	on(func() {
-		title, label := newAboutTitle()
+		title := newAboutTitle()
 		holder := qtwidgets.NewQWidget(nil)
 		defer holder.Delete()
 		holder.SetLayout(title)
@@ -38,7 +38,8 @@ func TestAboutTitle(t *testing.T) {
 		if !name.Font().Bold() || math.Abs(name.Font().PointSizeF()-normal.PointSizeF()*titleScale) > 0.01 {
 			t.Errorf("name %q at %v points, bold %v", name.Text(), name.Font().PointSizeF(), name.Font().Bold())
 		}
-		if title.ItemAt(1).Widget().Ptr() != label.Ptr() || label.Text() != appVersion() {
+		label := qtwidgets.QLabelCast(title.ItemAt(1).Widget())
+		if label.Text() != appVersion() {
 			t.Errorf("version %q is not beside the name", label.Text())
 		}
 		if math.Abs(label.Font().PointSizeF()-normal.PointSizeF()*versionScale) > 0.01 || label.Font().Bold() {

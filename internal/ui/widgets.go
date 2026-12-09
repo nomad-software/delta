@@ -185,7 +185,8 @@ func codeFont(family string, size int) *qtgui.QFont {
 	case size > 0:
 		font.SetPointSize(size)
 	case font.PointSize() < settings.MinCodeFontSize:
-		// A font set in pixels has no size in points.
+		// A font set in pixels has no size in points, and one smaller than
+		// the settings allow is too small to read.
 		font.SetPointSize(fallbackCodeFontSize)
 	}
 	return font

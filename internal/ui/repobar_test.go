@@ -422,3 +422,27 @@ func TestRescanKeepsTheCurrentFile(t *testing.T) {
 		}
 	})
 }
+
+// Choosing the one open in the bar again, while another chosen is still being
+// looked for, drops that one, as the one open is the latest chosen.
+func TestBarChoiceOfTheOneOpenDropsAnother(t *testing.T) {
+	one, two := namedRepo(t, "one"), namedRepo(t, "two")
+	w := newTestWindow(t, two)
+	waitFor(t, "the status", func() bool { return w.idleWith(0, 0) })
+	on(func() {
+		if err := w.openRepository(one); err != nil {
+			t.Fatal(err)
+		}
+	})
+	waitFor(t, "the status", func() bool { return w.idleWith(0, 0) })
+	on(func() {
+		w.bar.repos.EmitActivated(slices.Index(w.repoNames(), "two"))
+		w.bar.repos.EmitActivated(slices.Index(w.repoNames(), "one"))
+	})
+	waitFor(t, "the repository to be looked for", func() bool { return w.finding == 0 })
+	on(func() {
+		if w.repo.Root != one {
+			t.Errorf("open %q, not the one chosen last", w.repo.Root)
+		}
+	})
+}

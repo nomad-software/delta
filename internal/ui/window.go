@@ -768,13 +768,15 @@ func (w *Window) notOpened(r *git.Repo) {
 }
 
 // chooseListedRepository opens the repository chosen in the bar, unless it is
-// the one open. If it can't be, the one open is chosen again.
+// the one open, which drops any still being looked for, as it is the latest
+// chosen. If it can't be, the one open is chosen again.
 func (w *Window) chooseListedRepository(index int) {
 	if index < 0 || index >= len(w.bar.paths) || w.busy {
 		return
 	}
 	path := w.bar.paths[index]
 	if w.repo != nil && path == w.repo.Root {
+		w.opens++
 		return
 	}
 	w.findRepository(func() (*git.Repo, error) { return git.Open(path) }, func(r *git.Repo, err error) {

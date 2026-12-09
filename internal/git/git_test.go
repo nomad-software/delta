@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -894,5 +895,58 @@ func TestUntrackedFilesInPathOrder(t *testing.T) {
 	}
 	if got := paths(changes); !slices.Equal(got, want) {
 		t.Errorf("uncommitted %q", got)
+	}
+}
+
+// A file only intended to be added (git add -N) is deleted and taken out of
+// the index, not emptied by a checkout and left listed.
+func TestDiscardUnstagedIntendedToAdd(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "intended", "new\n")
+	git(t, r.Root, "add", "-N", "intended")
+	s := status(t, r)
+	if len(s.Unstaged) != 1 || s.Unstaged[0].Code != 'A' {
+		t.Fatalf("status %+v", s)
+	}
+	if err := r.DiscardUnstaged(s.Unstaged); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(r.Root, "intended")); !os.IsNotExist(err) {
+		t.Error("the file is still there")
+	}
+	if s := status(t, r); s.HasChanges() {
+		t.Errorf("left %+v", s)
+	}
+}
+
+// A file taken out of the index but kept is listed once among the uncommitted
+// changes, as deleted, not again as untracked.
+func TestUncommittedListsAFileOnce(t *testing.T) {
+	r := newRepo(t)
+	git(t, r.Root, "rm", "-q", "--cached", "file")
+	changes, err := r.CommitFiles(UncommittedCommit("HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0].Code != 'D' {
+		t.Errorf("changes %+v", changes)
+	}
+}
+
+// A stash applied with conflicts is told of whatever the user's language, as
+// git's words are read in English.
+func TestStashConflictsInAnyLanguage(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "file", "stashed\n")
+	git(t, r.Root, "stash", "push", "-q")
+	write(t, r.Root, "file", "committed\n")
+	git(t, r.Root, "commit", "-q", "-am", "clash")
+	// LANGUAGE chooses git's words where the locale is not C, as en_US is
+	// on most systems; where git has no German, this passes either way.
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LANG", "en_US.UTF-8")
+	t.Setenv("LANGUAGE", "de")
+	if _, err := r.ApplyStash("stash@{0}", false, true); !errors.Is(err, ErrStashConflicts) {
+		t.Errorf("error %v", err)
 	}
 }

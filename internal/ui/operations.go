@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -293,6 +294,13 @@ func (w *Window) checkoutFetch(fetch *checkoutFetching) func() func() ([]string,
 		w.beginWork()
 		return func() ([]string, error) {
 			_, err := r.Fetch()
+			// The branches are read before the work ends, so that the
+			// progress bar goes as the dialog stops fetching.
+			var remote []string
+			var readErr error
+			if err == nil {
+				_, remote, readErr = r.Branches()
+			}
 			qute.Post(func() {
 				w.endWork()
 				fetch.done = true
@@ -308,11 +316,7 @@ func (w *Window) checkoutFetch(fetch *checkoutFetching) func() func() ([]string,
 				w.updateActions()
 				w.rescanRepository()
 			})
-			if err != nil {
-				return nil, err
-			}
-			_, remote, err := r.Branches()
-			return remote, err
+			return remote, cmp.Or(err, readErr)
 		}
 	}
 }
@@ -663,7 +667,9 @@ func (w *Window) askDiscardUnstaged(changes []git.Change) {
 func discardUnstagedQuestion(changes []git.Change) string {
 	added := 0
 	for _, c := range changes {
-		if c.Code == git.Untracked {
+		// An unstaged file added is only intended to be (git add -N), and is
+		// deleted as an untracked one is.
+		if c.Code == git.Untracked || c.Code == 'A' {
 			added++
 		}
 	}

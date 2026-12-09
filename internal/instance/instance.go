@@ -28,7 +28,8 @@ import (
 var ErrRunning = errors.New("another copy of the program is running")
 
 // ErrNoAnswer is returned by Claim when another copy holds the lock but does not
-// answer, as one that hangs. This copy must not run beside it.
+// listen for requests, as while it starts or quits, for longer than it waits.
+// This copy must not run beside it.
 var ErrNoAnswer = errors.New("another copy of the program is running but does not answer")
 
 // The names of the lock and the socket within the folder.

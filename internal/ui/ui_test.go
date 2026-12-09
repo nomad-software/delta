@@ -2077,6 +2077,11 @@ func TestDiscardUnstagedQuestion(t *testing.T) {
 	if want := "Discard the unstaged changes to “a/b”?\n\n1 new file will be deleted. What is staged is kept.\n\nThis can't be undone."; one != want {
 		t.Errorf("asked %q", one)
 	}
+	// A file only intended to be added is new, and deleted.
+	intended := discardUnstagedQuestion([]git.Change{{Path: "a", Code: 'A'}, {Path: "b", Code: 'M'}})
+	if want := "Discard the unstaged changes to 2 files?\n\n1 changed file will be put back as staged, or else as last committed, and 1 new file will be deleted. What is staged is kept.\n\nThis can't be undone."; intended != want {
+		t.Errorf("asked %q", intended)
+	}
 	dir := newRepo(t)
 	writeFile(t, dir, "file", "changed\n")
 	w := newTestWindow(t, dir)

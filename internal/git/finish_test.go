@@ -87,3 +87,21 @@ func TestDeleteBranchRefusals(t *testing.T) {
 		t.Errorf("a missing branch gave %v", err)
 	}
 }
+
+// A branch merged into HEAD but not into its upstream is refused by git as not
+// merged, as git checks the upstream when there is one, and so it is
+// ErrNotMerged, which offers to force it.
+func TestDeleteBranchMergedOnlyIntoHead(t *testing.T) {
+	r := newRepo(t)
+	git(t, r.Root, "branch", "base")
+	git(t, r.Root, "switch", "-q", "-c", "feature", "--track", "base")
+	git(t, r.Root, "commit", "-q", "--allow-empty", "-m", "not on base")
+	git(t, r.Root, "switch", "-q", "main")
+	git(t, r.Root, "merge", "-q", "--ff-only", "feature")
+	if _, err := r.DeleteBranch("feature", false); !errors.Is(err, ErrNotMerged) {
+		t.Errorf("gave %v", err)
+	}
+	if local, _, _ := r.Branches(); !slices.Contains(local, "feature") {
+		t.Error("the branch went")
+	}
+}
