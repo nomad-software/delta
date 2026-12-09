@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -583,6 +584,42 @@ func (r *Repo) Unstage(changes []Change) error {
 	}
 	_, err := r.runInput(pathList(changes), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul")
 	return err
+}
+
+// DiscardUnstaged undoes the changes that are not staged: a tracked file is put
+// back as the index has it, as last staged or else last committed, and an
+// untracked one is deleted. What is staged is kept. A file in conflict can't be
+// put back from the index, which holds no one version of it, and is refused.
+func (r *Repo) DiscardUnstaged(changes []Change) error {
+	var tracked []Change
+	var untracked []string
+	for _, c := range changes {
+		switch c.Code {
+		case Conflict:
+			return fmt.Errorf("%s is in conflict: resolve it, or abort what conflicted", c.Path)
+		case Untracked:
+			untracked = append(untracked, c.Path)
+		default:
+			// Only the file's own path: a rename's old one is not changed in
+			// the work tree.
+			tracked = append(tracked, Change{Path: c.Path})
+		}
+	}
+	if len(tracked) > 0 {
+		if _, err := r.runInput(pathList(tracked), "checkout", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return err
+		}
+	}
+	// git clean reads no pathspecs from a file, and the untracked files are
+	// listed one by one, so they are deleted here. A folder git lists, as a
+	// repository inside this one, is not empty and is refused.
+	var errs []error
+	for _, p := range untracked {
+		if err := os.Remove(filepath.Join(r.Root, p)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Commit commits the index with the message.

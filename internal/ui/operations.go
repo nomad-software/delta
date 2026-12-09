@@ -638,6 +638,50 @@ func (w *Window) discardChanges() {
 	w.run("Discard All Changes", r.DiscardChanges, nil)
 }
 
+// discardUnstaged undoes the changes not staged to the files, once that is
+// confirmed, as it can't be taken back: each is put back as staged, or as last
+// committed, and a new one is deleted.
+func (w *Window) discardUnstaged(changes []git.Change) {
+	r := w.repo
+	if r == nil || w.busy || len(changes) == 0 {
+		return
+	}
+	changes = slices.Clone(changes)
+	w.run("Discard Changes", func() (string, error) { return "", r.DiscardUnstaged(changes) }, nil)
+}
+
+// askDiscardUnstaged asks before discarding the changes not staged to the files.
+func (w *Window) askDiscardUnstaged(changes []git.Change) {
+	if len(changes) == 0 || !w.confirm("Discard Changes", discardUnstagedQuestion(changes)) {
+		return
+	}
+	w.discardUnstaged(changes)
+}
+
+// discardUnstagedQuestion asks whether to discard the changes not staged to the
+// files, saying what will become of them.
+func discardUnstagedQuestion(changes []git.Change) string {
+	added := 0
+	for _, c := range changes {
+		if c.Code == git.Untracked {
+			added++
+		}
+	}
+	files := plural(len(changes), "file")
+	if len(changes) == 1 {
+		files = "“" + changes[0].Path + "”"
+	}
+	var what []string
+	if n := len(changes) - added; n > 0 {
+		what = append(what, plural(n, "changed file")+" will be put back as staged, or else as last committed")
+	}
+	if added > 0 {
+		what = append(what, plural(added, "new file")+" will be deleted")
+	}
+	return fmt.Sprintf("Discard the unstaged changes to %s?\n\n%s. What is staged is kept.\n\nThis can't be undone.",
+		files, upperFirst(strings.Join(what, ", and ")))
+}
+
 // plural returns how many of a thing there are, with the thing's name.
 func plural(n int, name string) string {
 	if n == 1 {

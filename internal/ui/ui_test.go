@@ -286,7 +286,7 @@ func TestLayout(t *testing.T) {
 		for _, b := range []struct {
 			button *qtwidgets.QPushButton
 			text   string
-		}{{w.changes.rescan, "Rescan"}, {w.changes.stage, "Stage Changes"}, {w.changes.commit, "Commit"}, {w.changes.push, "Push"}} {
+		}{{w.changes.rescan, "Rescan"}, {w.changes.stage, "Stage All"}, {w.changes.commit, "Commit"}, {w.changes.push, "Push"}} {
 			if b.button.Text() != b.text {
 				t.Errorf("button %q", b.button.Text())
 			}
@@ -1981,6 +1981,113 @@ func TestHistoryReadsOnePageAtTheEnd(t *testing.T) {
 	on(func() {
 		if got := h.commits.TopLevelItemCount(); got != before+2 {
 			t.Errorf("%d rows after %d", got, before)
+		}
+	})
+}
+
+// menuAction returns the action of the menu with the text.
+func menuAction(t *testing.T, menu *qtwidgets.QMenu, text string) *qtgui.QAction {
+	t.Helper()
+	for _, a := range menu.Actions() {
+		if a.Text() == text {
+			return a
+		}
+	}
+	t.Fatalf("no %q in the menu", text)
+	return nil
+}
+
+// TestFileMenus checks the right-click menus of the file lists: Stage and
+// Discard Changes… for the unstaged files chosen, which asks first, saying what
+// becomes of them, and Unstage for the staged ones.
+func TestFileMenus(t *testing.T) {
+	dir := newRepo(t)
+	writeFile(t, dir, "file", "changed\n")
+	writeFile(t, dir, "new", "new\n")
+	writeFile(t, dir, "other", "other\n")
+	w := newTestWindow(t, dir)
+	waitFor(t, "the changes", func() bool { return w.idleWith(3, 0) })
+
+	// Stage stages only what is chosen.
+	on(func() {
+		w.changes.unstaged.ClearSelection()
+		w.changes.unstaged.Item(2).SetSelected(true)
+		menu := w.fileMenu(w.changes.unstaged)
+		defer menu.DeleteLater()
+		menuAction(t, menu, "&Stage").Trigger()
+	})
+	waitFor(t, "one staged", func() bool { return !w.busy && w.idleWith(2, 1) })
+
+	// Unstage takes it back out.
+	on(func() {
+		w.changes.staged.Item(0).SetSelected(true)
+		menu := w.fileMenu(w.changes.staged)
+		defer menu.DeleteLater()
+		if len(menu.Actions()) != 1 {
+			t.Errorf("the staged files' menu has %d actions", len(menu.Actions()))
+		}
+		menuAction(t, menu, "&Unstage").Trigger()
+	})
+	waitFor(t, "none staged", func() bool { return !w.busy && w.idleWith(3, 0) })
+
+	// Discarding asks first, and does nothing if declined.
+	on(func() {
+		w.changes.unstaged.ClearSelection()
+		w.changes.unstaged.Item(0).SetSelected(true)
+		w.changes.unstaged.Item(1).SetSelected(true)
+		menu := w.fileMenu(w.changes.unstaged)
+		defer menu.DeleteLater()
+		w.answer = false
+		menuAction(t, menu, "&Discard Changes…").Trigger()
+		want := "Discard the unstaged changes to 2 files?\n\n1 changed file will be put back as staged, or else as last committed, and 1 new file will be deleted. What is staged is kept.\n\nThis can't be undone."
+		if w.busy || len(w.asked) != 1 || w.asked[0] != want {
+			t.Fatalf("busy %v, asked %q", w.busy, w.asked)
+		}
+		w.answer = true
+		menuAction(t, menu, "&Discard Changes…").Trigger()
+	})
+	waitFor(t, "the discard", func() bool { return !w.busy && w.idleWith(1, 0) })
+	if data, _ := os.ReadFile(filepath.Join(dir, "file")); string(data) != "one\ntwo\nthree\n" {
+		t.Errorf("file is %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new")); !os.IsNotExist(err) {
+		t.Error("the new file was kept")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other")); err != nil {
+		t.Error("a file not chosen was deleted")
+	}
+
+	// Nothing chosen, or busy, and the menu does nothing.
+	on(func() {
+		w.changes.unstaged.ClearSelection()
+		menu := w.fileMenu(w.changes.unstaged)
+		defer menu.DeleteLater()
+		for _, a := range menu.Actions() {
+			if !a.IsSeparator() && a.IsEnabled() {
+				t.Errorf("%q is enabled with nothing chosen", a.Text())
+			}
+		}
+	})
+}
+
+// TestDiscardUnstagedQuestion checks that one file is named, and that a file in
+// conflict can't be discarded from the menu.
+func TestDiscardUnstagedQuestion(t *testing.T) {
+	one := discardUnstagedQuestion([]git.Change{{Path: "a/b", Code: git.Untracked}})
+	if want := "Discard the unstaged changes to “a/b”?\n\n1 new file will be deleted. What is staged is kept.\n\nThis can't be undone."; one != want {
+		t.Errorf("asked %q", one)
+	}
+	dir := newRepo(t)
+	writeFile(t, dir, "file", "changed\n")
+	w := newTestWindow(t, dir)
+	waitFor(t, "the change", func() bool { return w.idleWith(1, 0) })
+	on(func() {
+		w.status.Unstaged[0].Code = git.Conflict
+		w.changes.unstaged.Item(0).SetSelected(true)
+		menu := w.fileMenu(w.changes.unstaged)
+		defer menu.DeleteLater()
+		if menuAction(t, menu, "&Discard Changes…").IsEnabled() || !menuAction(t, menu, "&Stage").IsEnabled() {
+			t.Error("a file in conflict can be discarded, or not staged")
 		}
 	})
 }

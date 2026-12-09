@@ -804,3 +804,63 @@ func TestReadIgnoresHints(t *testing.T) {
 		t.Errorf("run gave %q, %v", out, err)
 	}
 }
+
+// TestDiscardUnstaged checks that discarding what is not staged puts a file
+// back as staged, or as committed when nothing is, brings back one deleted,
+// deletes an untracked one, keeps what is staged and leaves the rest alone.
+func TestDiscardUnstaged(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "other", "a\n")
+	git(t, r.Root, "add", "other")
+	git(t, r.Root, "commit", "-m", "second")
+
+	write(t, r.Root, "file", "staged\n")
+	git(t, r.Root, "add", "file")
+	write(t, r.Root, "file", "staged and more\n")
+	if err := os.Remove(filepath.Join(r.Root, "other")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, r.Root, "-odd [name]*", "new\n")
+	write(t, r.Root, "kept", "untouched\n")
+	s := status(t, r)
+	var chosen []Change
+	for _, c := range s.Unstaged {
+		if c.Path != "kept" {
+			chosen = append(chosen, c)
+		}
+	}
+	if len(chosen) != 3 {
+		t.Fatalf("unstaged %+v", s.Unstaged)
+	}
+	if err := r.DiscardUnstaged(chosen); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"file": "staged\n", "other": "a\n", "kept": "untouched\n"} {
+		if data, err := os.ReadFile(filepath.Join(r.Root, name)); err != nil || string(data) != want {
+			t.Errorf("%s is %q, %v", name, data, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.Root, "-odd [name]*")); !os.IsNotExist(err) {
+		t.Error("the untracked file is still there")
+	}
+	s = status(t, r)
+	if len(s.Staged) != 1 || s.Staged[0].Path != "file" || len(s.Unstaged) != 1 || s.Unstaged[0].Path != "kept" {
+		t.Errorf("after discarding: %+v", s)
+	}
+	if err := r.DiscardUnstaged(nil); err != nil {
+		t.Error(err)
+	}
+}
+
+// A file in conflict is refused, and nothing else is touched.
+func TestDiscardUnstagedRefusesConflicts(t *testing.T) {
+	r := newRepo(t)
+	write(t, r.Root, "new", "new\n")
+	err := r.DiscardUnstaged([]Change{{Path: "new", Code: Untracked}, {Path: "file", Code: Conflict}})
+	if err == nil || !strings.Contains(err.Error(), "conflict") {
+		t.Errorf("error %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.Root, "new")); err != nil {
+		t.Error("a refusal deleted a file")
+	}
+}

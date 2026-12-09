@@ -122,10 +122,13 @@ chosen. Choosing another checks it out.
 * Choose a file to see its **diff**, with added lines in green and removed lines
   in red, and without git's file headers. Drag over the list to see each file in
   turn. Double-click a file to stage or unstage it. Ctrl and shift select several.
+* **Right-click** the files chosen in **Unstaged Changes** to **Stage** them, or
+  to **Discard Changes…**, which asks first, then puts each back as staged, or
+  else as last committed, and deletes a new one; what is staged is kept. Right-click
+  those in **Staged Changes** to **Unstage** them.
 * The **message pane** holds the commit message, with **Rescan**, **Stage
-  Changes**, **Commit** and **Push** beside it. **Stage Changes** stages
-  everything listed; when everything is staged it is **Unstage Changes**, which
-  unstages it all.
+  All**, **Commit** and **Push** beside it. **Stage All** stages everything
+  listed; when everything is staged it is **Unstage All**, which unstages it all.
 * **Force push**, beside them and in the toolbar Push's menu, makes the Push
   buttons force the next push, after asking you first. The two are ticked
   together, it is remembered between runs, and a successful push clears it.
@@ -208,7 +211,7 @@ the branch back as it was.
 | ------ | ----- | --------- |
 | File   | Open Repository, Settings, Quit | `Ctrl+O`, `Ctrl+,`, `Ctrl+Q` |
 | Branch | New Branch, Checkout, Finish Branch, Rename, Delete, Show History, Merge, Abort Merge, Continue Rebase, Skip Commit, Abort Rebase, Discard All Changes | New Branch `Ctrl+N`, Checkout `Ctrl+B`, Show History `Ctrl+H`, Merge `Ctrl+M`, Discard All Changes `Ctrl+Shift+D` |
-| Commit | Rescan, Stage Changes, Stage Selected, Unstage Selected, Unstage All, Commit, Uncommit, Quick Fix | `F5`, `Ctrl+Shift+S`, `Ctrl+S`, `Ctrl+U`, `Ctrl+Shift+U`, Commit `Ctrl+Return`, Uncommit `Ctrl+Shift+Return`, Quick Fix `Ctrl+Shift+Q` |
+| Commit | Rescan, Stage All, Stage Selected, Unstage Selected, Unstage All, Commit, Uncommit, Quick Fix | `F5`, `Ctrl+Shift+S`, `Ctrl+S`, `Ctrl+U`, `Ctrl+Shift+U`, Commit `Ctrl+Return`, Uncommit `Ctrl+Shift+Return`, Quick Fix `Ctrl+Shift+Q` |
 | Stash  | Stash Changes, Apply Stash, Pop Stash, Drop Stash | Stash Changes `Ctrl+Shift+Z` |
 | Remote | Fetch, Pull, Push, Force Push, Tag Release, Add Remote, Rename Remote, Change URL, Remove Remote | Fetch `Ctrl+Shift+F`, Pull `Ctrl+Shift+L`, Push `Ctrl+P`, Force Push `Ctrl+Shift+P`, Tag Release `Ctrl+T` |
 | Help   | About | `Ctrl+I` |

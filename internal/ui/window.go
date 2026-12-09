@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nomad-software/qute"
@@ -95,8 +96,8 @@ type Window struct {
 	// never does. forceToggle is the toolbar's Push's option to force it, ticked
 	// with the Force push checkbox.
 	pushButton, forceToggle *qtgui.QAction
-	// unstaging says that the Stage Changes button beside the message is Unstage
-	// Changes, as it is while everything is staged.
+	// unstaging says that the Stage All button beside the message is Unstage
+	// All, as it is while everything is staged.
 	unstaging bool
 
 	// confirm asks before doing what can't be taken back, and failed tells of a
@@ -443,7 +444,7 @@ func (w *Window) makeMenus() {
 	commit := bar.AddMenuTitle("&Commit")
 	w.rescan = w.action(commit, "&Rescan", "F5", w.rescanRepository)
 	commit.AddSeparator()
-	w.stageAll = w.action(commit, "&Stage Changes", "Ctrl+Shift+S", func() { w.stageChanges(w.status.Unstaged) })
+	w.stageAll = w.action(commit, "&Stage All", "Ctrl+Shift+S", func() { w.stageChanges(w.status.Unstaged) })
 	w.stageSelected = w.action(commit, "Stage Se&lected", "Ctrl+S", func() {
 		w.stageChanges(selection(w.changes.unstaged, w.status.Unstaged))
 	})
@@ -490,7 +491,7 @@ func (w *Window) makeMenus() {
 func (w *Window) connect() {
 	v := w.changes
 	v.rescan.OnClicked(func(bool) { w.rescan.Trigger() })
-	// Stage Changes stages everything listed, or unstages it all if it is all
+	// Stage All stages everything listed, or unstages it all if it is all
 	// staged.
 	v.stage.OnClicked(func(bool) {
 		if w.allStaged() {
@@ -526,6 +527,44 @@ func (w *Window) connect() {
 			w.unstageChanges(w.status.Staged[row : row+1])
 		}
 	})
+	// Right-clicking a file chooses it, as Qt does, unless it is among those
+	// chosen, and the menu acts on what is chosen.
+	for _, list := range []*qtwidgets.QListWidget{v.unstaged, v.staged} {
+		list.SetContextMenuPolicy(qtcore.CustomContextMenu)
+		list.OnCustomContextMenuRequested(func(pos qtcore.QPoint) {
+			if list.ItemAt(pos) == nil {
+				return
+			}
+			menu := w.fileMenu(list)
+			defer menu.DeleteLater()
+			menu.ExecAt(list.Viewport().MapToGlobal(pos))
+		})
+	}
+}
+
+// fileMenu returns the menu of the files chosen in the list of unstaged or
+// staged files: Stage, and Discard Changes… which asks first, for those
+// unstaged, and Unstage for those staged. A file in conflict can't be put back
+// as staged, as the index holds no one version of it.
+func (w *Window) fileMenu(list *qtwidgets.QListWidget) *qtwidgets.QMenu {
+	menu := qtwidgets.NewQMenu(w)
+	add := func(text string, enabled bool, do func()) {
+		a := menu.AddActionText(text)
+		a.SetEnabled(enabled)
+		a.OnTriggered(func(bool) { do() })
+	}
+	if list == w.changes.staged {
+		chosen := selection(list, w.status.Staged)
+		add("&Unstage", w.repo != nil && !w.busy && len(chosen) > 0, func() { w.unstageChanges(chosen) })
+		return menu
+	}
+	chosen := selection(list, w.status.Unstaged)
+	idle := w.repo != nil && !w.busy && len(chosen) > 0
+	add("&Stage", idle, func() { w.stageChanges(chosen) })
+	menu.AddSeparator()
+	conflicted := slices.ContainsFunc(chosen, func(c git.Change) bool { return c.Code == git.Conflict })
+	add("&Discard Changes…", idle && !conflicted, func() { w.askDiscardUnstaged(chosen) })
+	return menu
 }
 
 // selectionChanged shows the diff of what was chosen in a list. Only one list
@@ -594,7 +633,7 @@ func (w *Window) updateActions() {
 	}
 
 	v.rescan.SetEnabled(w.rescan.IsEnabled())
-	// Stage Changes unstages instead when everything is staged.
+	// Stage All unstages instead when everything is staged.
 	unstage := w.allStaged()
 	if unstage {
 		v.stage.SetEnabled(w.unstageAll.IsEnabled())

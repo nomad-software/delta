@@ -13,8 +13,8 @@ import (
 
 // The texts of the stage button, which unstages when everything is staged.
 const (
-	stageText   = "Stage Changes"
-	unstageText = "Unstage Changes"
+	stageText   = "Stage All"
+	unstageText = "Unstage All"
 )
 
 // changesView is what the window shows unless the history is on show: the
